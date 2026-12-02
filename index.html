@@ -2480,7 +2480,7 @@ async function deleteAccount(u,pw){
   const {error:ae}=await c.auth.signInWithPassword({email:u.email,password:pw});
   if(ae) throw new Error(/Invalid login/i.test(ae.message||'')?'비밀번호가 맞지 않아요.':cloudMsg(ae));
   const {data:adm}=await c.rpc('is_admin'); if(adm) throw new Error('관리자 계정은 앱에서 탈퇴할 수 없어요.');
-  const cur=await pushSub(); const mine=cur?await pushMine(cur):false;
+  const cur=pushSupported()?await Promise.race([pushSub(),new Promise(r=>setTimeout(()=>r(null),3000))]):null; const mine=cur?await pushMine(cur):false;
   // 신고 첨부 사진 (<uid>/파일)
   for(let i=0;i<50;i++){
     const {data,error}=await c.storage.from('reports').list(u.uid,{limit:100});
