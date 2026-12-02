@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>계정 삭제 · 한자 노트</title>
+<style>
+  :root{--ink:#1f2633;--muted:#5b6475;--line:#dfe3ea;--bg:#f5f6f8;--paper:#fff;--accent:#2f4a8a;--seal:#c8402f}
+  @media (prefers-color-scheme:dark){:root{--ink:#e7eaf0;--muted:#a3abb8;--line:#2e3542;--bg:#12161d;--paper:#1a1f28;--accent:#8fa8e6;--seal:#e0634f}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
+  main{max-width:520px;margin:0 auto;padding:28px 20px 64px}
+  h1{font-size:24px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 18px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px}
+  ul{padding-left:20px;margin:6px 0 14px}
+  label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--muted);margin-top:12px}
+  input{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+  button{width:100%;margin-top:14px;padding:12px 16px;border-radius:12px;border:0;background:var(--seal);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  .err{min-height:20px;color:var(--seal);font-size:14px;margin-top:10px}
+  .done{text-align:center;padding:20px 0}
+  .note{font-size:14px;color:var(--muted)}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<p class="note"><a href="./">← 한자 노트</a> · <a href="privacy.html">개인정보처리방침</a></p>
+<h1>한자 노트 계정 삭제</h1>
+<p class="sub">앱을 설치하지 않아도 여기서 계정과 모든 데이터를 삭제할 수 있어요. 앱의 이름 메뉴 → 「회원 탈퇴」와 같은 삭제입니다.</p>
+
+<div class="card" id="box">
+  <b>삭제되는 내용</b> (즉시, 되돌릴 수 없음)
+  <ul>
+    <li>계정(이메일·비밀번호)과 닉네임</li>
+    <li>학습 기록·복습 일정·즐겨찾기·달력 기록</li>
+    <li>오류 신고 글·첨부 사진·받은 답장</li>
+    <li>복습 알림 등록</li>
+  </ul>
+  <p class="note" style="margin:0">보관하는 정보는 없습니다. 삭제는 요청 즉시 처리돼요.</p>
+  <form id="f" novalidate>
+    <label>이메일<input id="em" type="email" autocomplete="username" required></label>
+    <label>비밀번호<input id="pw" type="password" autocomplete="current-password" required></label>
+    <label>확인을 위해 「탈퇴」라고 입력해 주세요<input id="word" autocomplete="off" placeholder="탈퇴"></label>
+    <div class="err" id="err" role="alert"></div>
+    <button id="go" type="submit">계정과 모든 데이터 삭제</button>
+  </form>
+  <p class="note">비밀번호를 잊었다면 <a href="./">앱</a>의 로그인 화면 → 「비밀번호 찾기」로 바꾼 뒤 다시 와 주세요. 로그인이 어려우면 가입한 이메일로 <a href="mailto:jo4098369@gmail.com?subject=%5B%ED%95%9C%EC%9E%90%20%EB%85%B8%ED%8A%B8%5D%20%EA%B3%84%EC%A0%95%20%EC%82%AD%EC%A0%9C%20%EC%9A%94%EC%B2%AD">jo4098369@gmail.com</a>에 삭제를 요청할 수 있어요.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* 앱(index.html)의 deleteAccount()와 같은 순서: 로그인 확인 → 첨부 사진 삭제 → delete_my_account()(한 트랜잭션) → 이 브라우저의 앱 데이터 정리.
+   공개 anon 키만 사용(앱과 같은 값). 이 페이지의 로그인은 저장하지 않음. */
+const CLOUD={url:'https://qorknbibcxgunaoehhew.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFvcmtuYmliY3hndW5hb2VoaGV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIwNDYzOTgsImV4cCI6MjEwNzYyMjM5OH0.wHOEpzYLX4KoLy49bDHzSKnoyG1wMDo9lIa5KJR6l90'};
+const $=s=>document.querySelector(s);
+const KEEP='(계정은 아직 그대로예요)';
+$('#f').onsubmit=async e=>{
+  e.preventDefault(); const err=$('#err'), go=$('#go'); err.textContent='';
+  const email=$('#em').value.trim().toLowerCase(), pw=$('#pw').value;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err.textContent='이메일 형식을 확인해 주세요.';
+  if(!pw) return err.textContent='비밀번호를 입력해 주세요.';
+  if($('#word').value.trim()!=='탈퇴') return err.textContent='「탈퇴」라고 정확히 입력해 주세요.';
+  if(!window.supabase) return err.textContent='서버에 연결할 수 없어요. 인터넷을 확인하고 새로고침해 주세요.';
+  go.disabled=true; go.textContent='삭제하는 중…';
+  const fail=m=>{ err.textContent=m; go.disabled=false; go.textContent='계정과 모든 데이터 삭제'; };
+  try{
+    const c=supabase.createClient(CLOUD.url,CLOUD.key,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:li,error:le}=await c.auth.signInWithPassword({email,password:pw});
+    if(le) return fail(/Invalid login/i.test(le.message||'')?'이메일 또는 비밀번호가 맞지 않아요.':/rate limit|too many/i.test(le.message||'')?'요청이 너무 많았어요. 1분 뒤 다시 해 주세요.':'로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    const uid=li.user.id;
+    const {data:adm}=await c.rpc('is_admin'); if(adm) return fail('관리자 계정은 여기서 삭제할 수 없어요.');
+    for(let i=0;i<50;i++){
+      const {data,error}=await c.storage.from('reports').list(uid,{limit:100});
+      if(error) return fail('첨부 사진을 지우지 못했어요. 다시 해 주세요. '+KEEP);
+      if(!data||!data.length) break;
+      const {error:re}=await c.storage.from('reports').remove(data.map(f=>uid+'/'+f.name));
+      if(re) return fail('첨부 사진을 지우지 못했어요. 다시 해 주세요. '+KEEP);
+    }
+    const {error}=await c.rpc('delete_my_account');
+    if(error){ const m=error.message||''; return fail(/ADMIN_CANNOT_DELETE/.test(m)?'관리자 계정은 여기서 삭제할 수 없어요.':/FILES_REMAIN/.test(m)?'첨부 사진이 아직 남아 있어요. 다시 해 주세요. '+KEEP:'삭제하지 못했어요. 잠시 뒤 다시 해 주세요. '+KEEP); }
+    try{ await c.auth.signOut({scope:'local'}); }catch(_){}
+    // 같은 브라우저에서 앱을 썼다면 그 계정의 기기 데이터도 정리(앱과 같은 주소라 같은 저장소)
+    try{
+      localStorage.removeItem('kanji-note-v1:'+uid); localStorage.removeItem('kn-push-asked-'+uid);
+      if(localStorage.getItem('kn-legacy-claimed')===uid) localStorage.removeItem('kanji-note-v1');
+      const A=JSON.parse(localStorage.getItem('kn-accounts-v1')||'null');
+      if(A&&A.users&&A.users[uid]){ delete A.users[uid]; if(A.session===uid) A.session=null; localStorage.setItem('kn-accounts-v1',JSON.stringify(A)); }
+      const s=JSON.parse(localStorage.getItem('kn-sb-auth')||'null'); if(s&&s.user&&s.user.id===uid) localStorage.removeItem('kn-sb-auth');
+    }catch(_){}
+    $('#box').innerHTML='<div class="done"><h2 style="margin:0 0 8px">삭제가 끝났어요</h2><p class="note" style="margin:0">계정과 모든 데이터가 삭제됐어요. 그동안 한자 노트를 써 주셔서 고마워요.</p></div>';
+  }catch(x){ fail('삭제하지 못했어요. 인터넷을 확인하고 다시 해 주세요. '+KEEP); }
+};
+</script>
+</body>
+</html>
