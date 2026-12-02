@@ -425,6 +425,10 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border
 .auth-go{width:100%;padding:12px;font-size:15px}
 .gd-list{margin:0;padding-left:18px;display:grid;gap:7px;font-size:14px;line-height:1.55} .gd-list li::marker{color:var(--accent)}
 .auth-link{display:block;margin:10px auto 0;border:0;background:transparent;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer} .auth-foot{margin-top:14px;font-size:12px;color:var(--muted);line-height:1.5}
+.auth-agree{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink);line-height:1.5}
+.auth-agree input{width:18px;height:18px;flex:none;margin:1px 0 0}
+.auth-agree a,.auth-legal a{color:inherit;text-decoration:underline}
+.auth-legal{margin-top:10px;font-size:12px;color:var(--muted);text-align:center}
 .userbox{position:relative;display:flex;align-items:center;gap:10px}
 .user-chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:5px 12px 5px 6px;cursor:pointer;font-weight:600;font-size:13px}
 .user-chip .av{width:24px;height:24px;border-radius:50%;background:#f3c94b;display:grid;place-items:center;font-size:13px}
@@ -707,6 +711,8 @@ body:has(#app:not([hidden])){padding-bottom:calc(min(100vw,760px)*.28 + 24px)}
         <button id="menuInbox" role="menuitem" hidden>신고함 (관리자)</button>
         <button id="menuName" role="menuitem">닉네임 바꾸기</button>
         <button id="menuPush" role="menuitem">복습 알림 받기</button><hr>
+        <button id="menuTerms" role="menuitem">이용약관</button>
+        <button id="menuPrivacy" role="menuitem">개인정보처리방침</button><hr>
         <button id="menuDel" role="menuitem">회원 탈퇴</button>
         <button id="menuOut" role="menuitem">로그아웃</button>
       </div></div>
@@ -2034,11 +2040,13 @@ function authHTML(mode){
       <label class="af">이메일<input id="aEmail" type="email" autocomplete="${sig?'email':'username'}" required placeholder="hyunwoo@gmail.com"></label>
       <label class="af">비밀번호<input id="aPw" type="password" autocomplete="${sig?'new-password':'current-password'}" required minlength="6" placeholder="6자 이상"></label>
       ${sig?'<label class="af">비밀번호 확인<input id="aPw2" type="password" autocomplete="new-password" required placeholder="한 번 더"></label>':''}
+      ${sig?'<label class="auth-agree"><input type="checkbox" id="aAgree"><span>(필수) 만 14세 이상이며, <a href="terms.html" target="_blank" rel="noopener">이용약관</a>과 <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 동의합니다.</span></label>':''}
       <div class="auth-err" id="aErr" role="alert"></div>
       <button class="btn primary auth-go" type="submit" id="aGo">${sig?'가입하고 시작하기':'로그인'}</button>
       ${sig?'':'<button type="button" class="auth-link" id="aForgot">비밀번호 찾기</button>'}
     </form>
     <div class="auth-foot">${cloudOn()?'🔒 계정과 학습 기록은 서버에 저장돼서 폰·PC 어디서든 이어서 공부할 수 있어요.':'⚠️ 지금은 서버에 연결할 수 없어서 계정이 이 기기(브라우저)에만 저장돼요.'}</div>
+    <div class="auth-legal"><a href="terms.html" target="_blank" rel="noopener">이용약관</a> · <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></div>
   </div>`;
 }
 function showAuth(mode='login'){
@@ -2051,6 +2059,7 @@ function showAuth(mode='login'){
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.trim())) return err.textContent='이메일 형식을 확인해 주세요.';
     if(pw.length<6) return err.textContent='비밀번호는 6자 이상으로 해 주세요.';
     if(mode==='signup'&&pw!==$('#aPw2').value) return err.textContent='비밀번호가 서로 달라요.';
+    if(mode==='signup'&&!$('#aAgree').checked) return err.textContent='이용약관과 개인정보처리방침에 동의해 주세요.';
     $('#aGo').disabled=true; $('#aGo').textContent='잠깐만…';
     try{ const u=mode==='signup'?await Auth.signUp(em,pw):await Auth.signIn(em,pw); try{localStorage.setItem('kn-seen','1')}catch(_){} enterApp(u,true); }
     catch(x){ err.textContent=x.message||'문제가 생겼어요. 다시 시도해 주세요.'; $('#aGo').disabled=false; $('#aGo').textContent=mode==='signup'?'가입하고 시작하기':'로그인'; }
@@ -2570,6 +2579,8 @@ function boot(){
   $('#userChip').addEventListener('click',refreshPushLabel);
   $('#menuOut').onclick=async()=>{menu.hidden=true; await Auth.signOut(); S=blank(); S.__uid=null; dbRef=null; showAuth('login')};
   $('#menuDel').onclick=()=>{menu.hidden=true; openDeleteAccount()};
+  $('#menuTerms').onclick=()=>{menu.hidden=true; window.open('terms.html','_blank','noopener')};
+  $('#menuPrivacy').onclick=()=>{menu.hidden=true; window.open('privacy.html','_blank','noopener')};
   $('#authScreen').hidden=false; $('#authScreen').innerHTML=`<div class="auth-card"><div class="auth-hero">${scene('c=stand,happy,wave@165,176,1')}</div><p class="auth-sub" style="text-align:center">강숙이가 문 여는 중…</p></div>`;
   probeCloud().then(async ok=>{
     if(ok){ try{ const c=await sb(); const {data}=await c.auth.getSession(); const s=data&&data.session;

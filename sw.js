@@ -17,9 +17,15 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const isApp = url.origin === location.origin && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'));
-  if (isApp || req.mode === 'navigate') {
+  if (isApp) {
     e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VER).then(c => c.put('./index.html', cp)).catch(() => {}); return r; })
       .catch(() => caches.match('./index.html')));
+    return;
+  }
+  // v47: 앱 본문이 아닌 페이지(privacy.html·terms.html·delete-account.html)는 네트워크에서만 받는다.
+  // 예전처럼 index.html 자리에 저장하면 오프라인 때 앱 대신 그 페이지가 뜬다. 문서는 항상 최신본이어야 하므로 캐시하지 않음.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
     return;
   }
   if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
