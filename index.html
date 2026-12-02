@@ -707,6 +707,7 @@ body:has(#app:not([hidden])){padding-bottom:calc(min(100vw,760px)*.28 + 24px)}
         <button id="menuInbox" role="menuitem" hidden>신고함 (관리자)</button>
         <button id="menuName" role="menuitem">닉네임 바꾸기</button>
         <button id="menuPush" role="menuitem">복습 알림 받기</button><hr>
+        <button id="menuDel" role="menuitem">회원 탈퇴</button>
         <button id="menuOut" role="menuitem">로그아웃</button>
       </div></div>
     <button type="button" class="calbtn" id="calBtn" aria-pressed="false" title="학습 달력">달력</button>
@@ -2145,7 +2146,7 @@ function toast(t){ const el=document.createElement('div'); el.className='toast';
 /* ---------- v31 오류 신고 · 관리자 답장 ----------
    서버: supabase/2026-10-29_reports.sql (reports, report_messages, storage 'reports')
    신고는 서버 계정만. 이미지는 올리기 전에 줄여서(긴 변 1400px JPEG) 장당 약 300KB 이하. */
-const APP_VER='v46';
+const APP_VER='v47';
 const REP_KIND={kanji:'한자 정보 틀림',explain:'풀이·예문 틀림',screen:'화면 깨짐',etc:'기타'};
 const REP_ST={new:'새 신고',seen:'확인함',fixed:'수정 완료'};
 const TAB_KO={home:'오늘',study:'카드',quiz:'퀴즈',write:'작문',list:'목록',fav:'즐겨찾기'};
@@ -2437,6 +2438,75 @@ async function pushMine(cur){
   const u=Auth.current(); if(!cur||!u) return false;
   try{ const c=await sb(); const {data}=await c.from('push_subscriptions').select('endpoint').eq('endpoint',cur.endpoint).eq('user_id',u.uid).limit(1); return !!(data&&data.length); }catch(e){ return false; }
 }
+/* ---------- 회원 탈퇴 (v47) ----------
+   순서: 비밀번호 재확인 → 신고 첨부 사진 삭제 → 서버 delete_my_account()(한 트랜잭션) → 기기 데이터 삭제 → 로그인 화면.
+   서버 단계가 실패하면 아무것도 지워지지 않으므로 다시 누르면 된다. */
+function openDeleteAccount(){
+  const u=Auth.current(); if(!u) return;
+  $('#dlgBody').innerHTML=`<h2 style="margin:0 0 8px">회원 탈퇴</h2>
+    <p style="margin:0 0 6px">탈퇴하면 아래 내용이 <b>바로, 완전히</b> 지워지고 되돌릴 수 없어요.</p>
+    <ul style="margin:0 0 10px;padding-left:20px;line-height:1.7">
+      <li>계정(이메일·비밀번호)과 닉네임</li>
+      <li>학습 기록·복습 일정·즐겨찾기·달력 기록</li>
+      <li>오류 신고 글·첨부 사진·받은 답장</li>
+      <li>복습 알림 등록</li>
+      <li>이 기기에 저장된 이 계정의 데이터</li>
+    </ul>
+    <form id="delForm" class="auth-form">
+      <label class="af">비밀번호 확인<input id="delPw" type="password" autocomplete="current-password"></label>
+      <label class="af">확인을 위해 「탈퇴」라고 입력해 주세요<input id="delWord" autocomplete="off" placeholder="탈퇴"></label>
+      <div class="auth-err" id="delErr" role="alert"></div>
+      <button class="btn" id="delGo" type="submit" style="background:var(--seal);border-color:var(--seal);color:#fff">탈퇴하고 모든 데이터 지우기</button>
+    </form>`;
+  $('#delForm').onsubmit=async e=>{ e.preventDefault();
+    const er=$('#delErr'), bt=$('#delGo'); er.textContent='';
+    if($('#delWord').value.trim()!=='탈퇴') return er.textContent='「탈퇴」라고 정확히 입력해 주세요.';
+    const pw=$('#delPw').value; if(!pw) return er.textContent='비밀번호를 입력해 주세요.';
+    bt.disabled=true; bt.textContent='지우는 중…';
+    try{ await deleteAccount(u,pw); }
+    catch(x){ bt.disabled=false; bt.textContent='탈퇴하고 모든 데이터 지우기'; return er.textContent=(x&&x.message)||'지우지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+    $('#dlg').close(); S=blank(); S.__uid=null; dbRef=null; showAuth('login'); toast('탈퇴가 끝났어. 그동안 같이 공부해 줘서 고마워!');
+  };
+  $('#dlg').showModal();
+}
+async function deleteAccount(u,pw){
+  clearTimeout(saveTimer);
+  if(!u.cloud){ // 이 기기 모드 계정: 기기에만 있음
+    if(u.pw!==await hashPw(pw,u.salt)) throw new Error('비밀번호가 맞지 않아요.');
+    wipeLocalAccount(u); return;
+  }
+  if(!cloudOn()) throw new Error('서버에 연결돼 있을 때만 탈퇴할 수 있어요. 인터넷을 확인해 주세요.');
+  const c=await sb();
+  const {error:ae}=await c.auth.signInWithPassword({email:u.email,password:pw});
+  if(ae) throw new Error(/Invalid login/i.test(ae.message||'')?'비밀번호가 맞지 않아요.':cloudMsg(ae));
+  const {data:adm}=await c.rpc('is_admin'); if(adm) throw new Error('관리자 계정은 앱에서 탈퇴할 수 없어요.');
+  const cur=await pushSub(); const mine=cur?await pushMine(cur):false;
+  // 신고 첨부 사진 (<uid>/파일)
+  for(let i=0;i<50;i++){
+    const {data,error}=await c.storage.from('reports').list(u.uid,{limit:100});
+    if(error) throw new Error('첨부 사진을 지우지 못했어요. 다시 해 주세요. (계정은 아직 그대로예요)');
+    if(!data||!data.length) break;
+    const {error:re}=await c.storage.from('reports').remove(data.map(f=>u.uid+'/'+f.name));
+    if(re) throw new Error('첨부 사진을 지우지 못했어요. 다시 해 주세요. (계정은 아직 그대로예요)');
+  }
+  // 서버 기록 + 로그인 계정 (한 번에, 실패하면 전부 취소)
+  const {error}=await c.rpc('delete_my_account');
+  if(error){ const m=error.message||'';
+    throw new Error(/ADMIN_CANNOT_DELETE/.test(m)?'관리자 계정은 앱에서 탈퇴할 수 없어요.':/FILES_REMAIN/.test(m)?'첨부 사진이 아직 남아 있어요. 다시 해 주세요.':'지우지 못했어요. 잠시 뒤 다시 해 주세요. (계정은 아직 그대로예요)'); }
+  if(mine){ try{ await cur.unsubscribe(); }catch(e){} }
+  try{ await c.auth.signOut({scope:'local'}); }catch(e){}
+  wipeLocalAccount(u);
+}
+function wipeLocalAccount(u){
+  clearTimeout(saveTimer); clearTimeout(accTimer);
+  try{
+    localStorage.removeItem('kanji-note-v1:'+u.uid);
+    localStorage.removeItem(pushAskKey(u.uid));
+    if(localStorage.getItem('kn-legacy-claimed')===u.uid) localStorage.removeItem('kanji-note-v1');
+    sessionStorage.removeItem('kn-sess'); sessionStorage.removeItem('kn-tab');
+  }catch(e){}
+  delete ACC.users[u.uid]; ACC.session=null; saveAcc();
+}
 async function togglePush(){
   if(!pushSupported()||!cloudOn()){ toast(/iPhone|iPad/.test(navigator.userAgent)?'아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어.':'이 브라우저에서는 알림을 받을 수 없어.'); return; }
   const u=Auth.current(); if(!u) return;
@@ -2499,6 +2569,7 @@ function boot(){
   $('#menuPush').onclick=()=>{menu.hidden=true; togglePush()};
   $('#userChip').addEventListener('click',refreshPushLabel);
   $('#menuOut').onclick=async()=>{menu.hidden=true; await Auth.signOut(); S=blank(); S.__uid=null; dbRef=null; showAuth('login')};
+  $('#menuDel').onclick=()=>{menu.hidden=true; openDeleteAccount()};
   $('#authScreen').hidden=false; $('#authScreen').innerHTML=`<div class="auth-card"><div class="auth-hero">${scene('c=stand,happy,wave@165,176,1')}</div><p class="auth-sub" style="text-align:center">강숙이가 문 여는 중…</p></div>`;
   probeCloud().then(async ok=>{
     if(ok){ try{ const c=await sb(); const {data}=await c.auth.getSession(); const s=data&&data.session;
